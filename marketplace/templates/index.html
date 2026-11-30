@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BuscaRadar - Comparador Inteligente de Preços & CET</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        brand: {
+                            50: '#fffbeb',
+                            100: '#fef3c7',
+                            500: '#f59e0b',
+                            600: '#d97706',
+                            700: '#b45309',
+                            dark: '#1e293b'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col antialiased">
+
+    <!-- Header / Navbar -->
+    <header class="bg-amber-400 text-slate-900 shadow-md sticky top-0 z-50">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex flex-col md:flex-row items-center justify-between gap-4">
+            <div class="flex items-center gap-3">
+                <div class="bg-slate-900 text-amber-400 p-2 rounded-xl text-xl font-black shadow-inner">
+                    <i class="fa-solid fa-tags"></i>
+                </div>
+                <div>
+                    <span class="text-2xl font-black tracking-tight text-slate-900">Busca<span class="text-amber-900">Radar</span></span>
+                    <span class="ml-2 text-xs bg-slate-900 text-amber-300 font-semibold px-2 py-0.5 rounded-full uppercase tracking-wider">CET Real & Anti-Fraude</span>
+                </div>
+            </div>
+
+            <!-- Global Search Bar -->
+            <div class="w-full md:max-w-2xl flex items-center gap-2">
+                <form id="search-form" class="w-full flex bg-white rounded-xl shadow-sm border border-amber-300 overflow-hidden focus-within:ring-2 focus-within:ring-slate-900">
+                    <div class="pl-4 flex items-center pointer-events-none text-slate-400">
+                        <i class="fa-solid fa-magnifying-glass"></i>
+                    </div>
+                    <input type="text" id="search-input" name="q" placeholder="Ex: Geladeira Frost Free 400L Brastemp 110V, iPhone 15..."
+                        class="w-full px-3 py-2.5 text-slate-800 placeholder-slate-400 outline-none text-sm font-medium" required>
+                    <div class="border-l border-slate-200 px-2 flex items-center bg-slate-50">
+                        <i class="fa-solid fa-location-dot text-slate-400 text-xs mr-1"></i>
+                        <input type="text" id="cep-input" name="cep" placeholder="CEP (opcional)" maxlength="9"
+                            class="w-24 text-xs py-1 bg-transparent text-slate-700 outline-none font-mono">
+                    </div>
+                    <button type="submit" class="bg-slate-900 hover:bg-slate-800 text-amber-400 px-5 font-bold text-sm transition flex items-center gap-2">
+                        <span>Comparar</span>
+                        <i class="fa-solid fa-arrow-right text-xs"></i>
+                    </button>
+                </form>
+            </div>
+        </div>
+
+        <!-- Quick Query Suggestion Chips -->
+        <div class="bg-amber-500 py-2 border-t border-amber-300 text-xs text-amber-950 font-medium">
+            <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center gap-2 overflow-x-auto whitespace-nowrap scrollbar-none">
+                <span class="font-bold flex items-center gap-1"><i class="fa-solid fa-bolt text-amber-200"></i> Sugestões Rápidas:</span>
+                <button type="button" class="quick-chip bg-amber-400/80 hover:bg-white text-slate-900 px-2.5 py-1 rounded-full transition border border-amber-300/60 shadow-sm" data-query="Geladeira Frost Free 400L Brastemp 110V">Geladeira 400L 110V</button>
+                <button type="button" class="quick-chip bg-amber-400/80 hover:bg-white text-slate-900 px-2.5 py-1 rounded-full transition border border-amber-300/60 shadow-sm" data-query="Smartphone Apple iPhone 15 128GB">iPhone 15 128GB</button>
+                <button type="button" class="quick-chip bg-amber-400/80 hover:bg-white text-slate-900 px-2.5 py-1 rounded-full transition border border-amber-300/60 shadow-sm" data-query="Samsung Galaxy S24 256GB">Galaxy S24 256GB</button>
+                <button type="button" class="quick-chip bg-amber-400/80 hover:bg-white text-slate-900 px-2.5 py-1 rounded-full transition border border-amber-300/60 shadow-sm" data-query="Console PlayStation 5 Slim 1TB Bivolt">PlayStation 5 1TB</button>
+                <button type="button" class="quick-chip bg-amber-400/80 hover:bg-white text-slate-900 px-2.5 py-1 rounded-full transition border border-amber-300/60 shadow-sm" data-query="Fritadeira Air Fryer 4L Mondial">Air Fryer 4L</button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content Container -->
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 flex-1 w-full">
+
+        <!-- Welcome Banner (Initial State) -->
+        <div id="welcome-state" class="bg-white rounded-2xl border border-slate-200 shadow-sm p-8 text-center my-6">
+            <div class="w-16 h-16 bg-amber-100 text-amber-600 rounded-2xl flex items-center justify-center text-3xl mx-auto mb-4 shadow-sm">
+                <i class="fa-solid fa-calculator"></i>
+            </div>
+            <h1 class="text-2xl font-black text-slate-900 mb-2">Motor de Comparação de Menor Preço Real</h1>
+            <p class="text-slate-600 max-w-2xl mx-auto text-sm leading-relaxed mb-6">
+                Descubra o menor preço seguro calculando o <strong>Custo Efetivo Total (CET)</strong>: 
+                <span class="inline-block bg-slate-100 text-slate-800 font-mono text-xs px-2.5 py-1 rounded-lg border border-slate-200 mt-2">
+                    Preço Base + Frete - Cashback - Cupons
+                </span>
+            </p>
+            <div class="grid grid-cols-1 md:grid-cols-4 gap-4 max-w-4xl mx-auto text-left">
+                <div class="p-4 rounded-xl bg-slate-50 border border-slate-200">
+                    <div class="text-amber-600 font-bold text-sm mb-1 flex items-center gap-1.5"><i class="fa-solid fa-check-double"></i> Rigor de Modelo</div>
+                    <p class="text-xs text-slate-500">Compara apenas modelos e voltagens idênticos, filtrando peças e capas.</p>
+                </div>
+                <div class="p-4 rounded-xl bg-slate-50 border border-slate-200">
+                    <div class="text-emerald-600 font-bold text-sm mb-1 flex items-center gap-1.5"><i class="fa-solid fa-coins"></i> CET Transparente</div>
+                    <p class="text-xs text-slate-500">Considera descontos em Pix, cashback de carteiras e cupons válidos.</p>
+                </div>
+                <div class="p-4 rounded-xl bg-slate-50 border border-slate-200">
+                    <div class="text-rose-600 font-bold text-sm mb-1 flex items-center gap-1.5"><i class="fa-solid fa-shield-halved"></i> Anti-Fraude</div>
+                    <p class="text-xs text-slate-500">Alerta atípico para preços &gt; 40% abaixo da mediana de mercado.</p>
+                </div>
+                <div class="p-4 rounded-xl bg-slate-50 border border-slate-200">
+                    <div class="text-indigo-600 font-bold text-sm mb-1 flex items-center gap-1.5"><i class="fa-solid fa-truck-fast"></i> Frete por CEP</div>
+                    <p class="text-xs text-slate-500">Simulação precisa do valor e prazo de entrega para sua região.</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Loading State -->
+        <div id="loading-state" class="hidden text-center py-16">
+            <div class="inline-block animate-spin rounded-full h-12 w-12 border-4 border-amber-400 border-t-slate-900 mb-4"></div>
+            <h3 class="text-lg font-bold text-slate-800">Buscando ofertas nos maiores varejistas...</h3>
+            <p class="text-xs text-slate-500 mt-1">Normalizando condições de pagamento, frete e verificando anomalias de mercado.</p>
+        </div>
+
+        <!-- Results Container (Hidden initially) -->
+        <div id="results-container" class="hidden space-y-6">
+
+            <!-- Top Row: Identified Product & Quick Summary -->
+            <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-6">
+                <div>
+                    <div class="flex items-center gap-2 mb-2">
+                        <span class="text-xs font-bold uppercase tracking-wider text-amber-700 bg-amber-100 px-2.5 py-0.5 rounded-full" id="prod-category">Eletrodomésticos</span>
+                        <span class="text-xs font-semibold text-slate-500" id="prod-condition">Estado: Novo</span>
+                    </div>
+                    <h2 class="text-2xl font-black text-slate-900" id="prod-canonical-name">Geladeira Brastemp Frost Free 400L Inox</h2>
+                    <div class="flex flex-wrap items-center gap-2 mt-3" id="prod-specs-pills">
+                        <!-- Dynamic Spec Badges -->
+                    </div>
+                </div>
+
+                <!-- Market Median Box -->
+                <div class="bg-slate-50 border border-slate-200 rounded-xl p-4 flex items-center gap-4 min-w-[260px]">
+                    <div class="p-3 bg-white rounded-lg shadow-sm border border-slate-200 text-slate-700 text-xl">
+                        <i class="fa-solid fa-chart-line"></i>
+                    </div>
+                    <div>
+                        <div class="text-xs font-medium text-slate-500 uppercase tracking-wider">Mediana de Mercado</div>
+                        <div class="text-xl font-black text-slate-900" id="median-price-val">R$ 0,00</div>
+                        <div class="text-xs text-slate-500" id="anomaly-summary-badge">0 ofertas atípicas</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Veredito (Melhor Oferta) Card -->
+            <div id="verdict-card" class="bg-gradient-to-r from-amber-50 via-white to-amber-50/50 rounded-2xl border-2 border-amber-400 shadow-md p-6 relative overflow-hidden">
+                <div class="absolute -right-6 -bottom-6 text-amber-200/50 text-9xl pointer-events-none select-none font-black">
+                    <i class="fa-solid fa-trophy"></i>
+                </div>
+
+                <div class="flex items-center gap-2 text-amber-800 font-black text-sm uppercase tracking-wider mb-4">
+                    <span class="bg-amber-400 text-slate-900 px-3 py-1 rounded-lg shadow-sm flex items-center gap-1.5">
+                        <i class="fa-solid fa-trophy text-amber-900"></i> MELHOR OFERTA (VEREDITO)
+                    </span>
+                    <span class="text-xs text-amber-900/80 font-semibold" id="verdict-criteria-tag">Menor Custo Efetivo Total Garantido</span>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-6 relative z-10 items-center">
+                    <!-- Store and Seller -->
+                    <div>
+                        <div class="text-xs text-slate-500 uppercase tracking-wider font-semibold">Loja Parceira</div>
+                        <div class="text-2xl font-black text-slate-900 flex items-center gap-2" id="verdict-store">
+                            Amazon BR
+                        </div>
+                        <div class="text-xs text-slate-600 mt-1 flex items-center gap-1" id="verdict-seller">
+                            <i class="fa-solid fa-store text-emerald-600"></i> Vendido e entregue por Amazon
+                        </div>
+                        <div class="mt-3 inline-flex items-center gap-1.5 text-xs bg-emerald-100 text-emerald-800 font-semibold px-2.5 py-1 rounded-md" id="verdict-differential">
+                            <i class="fa-solid fa-gift"></i> Frete Grátis Prime + Cupom Aplicado
+                        </div>
+                    </div>
+
+                    <!-- Pricing Breakdown -->
+                    <div class="bg-white/80 backdrop-blur-sm p-4 rounded-xl border border-amber-200 shadow-sm">
+                        <div class="text-xs text-slate-500 font-medium">À Vista (Pix/Boleto):</div>
+                        <div class="text-3xl font-black text-slate-900" id="verdict-cash-price">R$ 0,00</div>
+                        <div class="text-xs text-slate-600 mt-1" id="verdict-installment">10x de R$ 0,00 sem juros</div>
+                        
+                        <div class="mt-2 pt-2 border-t border-slate-100 flex items-center justify-between text-xs">
+                            <span class="text-slate-500 font-medium">Custo Efetivo (CET):</span>
+                            <span class="font-black text-emerald-600 text-sm" id="verdict-cet-price">R$ 0,00</span>
+                        </div>
+                    </div>
+
+                    <!-- Action Button -->
+                    <div class="flex flex-col gap-2">
+                        <a id="verdict-link" href="#" target="_blank" rel="noopener noreferrer"
+                            class="bg-amber-400 hover:bg-amber-500 text-slate-950 font-black text-center py-3.5 px-6 rounded-xl shadow transition duration-150 flex items-center justify-center gap-2 text-base">
+                            <span>Ir para a Loja Oficial</span>
+                            <i class="fa-solid fa-arrow-up-right-from-square text-sm"></i>
+                        </a>
+                        <span class="text-[11px] text-center text-slate-500">Link seguro e direto para a oferta verificada</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Store Comparison Table Card -->
+            <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                <div class="p-6 border-b border-slate-200 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+                    <div>
+                        <h3 class="text-lg font-black text-slate-900 flex items-center gap-2">
+                            <i class="fa-solid fa-table-list text-amber-500"></i> Comparativo Completo de Lojas
+                        </h3>
+                        <p class="text-xs text-slate-500 mt-0.5">Ordenado pelo menor Custo Efetivo Total (CET = Preço Base + Frete - Cashback - Cupom)</p>
+                    </div>
+
+                    <!-- Filters and Tabs -->
+                    <div class="flex flex-wrap items-center gap-2">
+                        <button class="filter-tab active bg-slate-900 text-white text-xs font-bold px-3 py-1.5 rounded-lg shadow-sm" data-filter="all">Todas as Lojas</button>
+                        <button class="filter-tab bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold px-3 py-1.5 rounded-lg" data-filter="official">Apenas Lojas Oficiais</button>
+                        <button class="filter-tab bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold px-3 py-1.5 rounded-lg" data-filter="free-shipping">Frete Grátis</button>
+                        <button class="filter-tab bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold px-3 py-1.5 rounded-lg" data-filter="safe-only">Ocultar Preço Atípico</button>
+                    </div>
+                </div>
+
+                <!-- Table Content -->
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left text-sm" id="offers-table">
+                        <thead class="bg-slate-50 text-slate-600 text-xs uppercase font-bold border-b border-slate-200">
+                            <tr>
+                                <th class="py-3 px-4">Loja / Seller</th>
+                                <th class="py-3 px-4">À Vista (Pix)</th>
+                                <th class="py-3 px-4">Parcelamento</th>
+                                <th class="py-3 px-4">Frete / Prazo</th>
+                                <th class="py-3 px-4">Benefícios</th>
+                                <th class="py-3 px-4 bg-amber-50/70 text-amber-900">Preço Efetivo (CET)</th>
+                                <th class="py-3 px-4 text-center">Ação</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100" id="offers-tbody">
+                            <!-- Inserido dinamicamente via JS -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Insights do Especialista -->
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <!-- Market Status Card -->
+                <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-6">
+                    <div class="flex items-center gap-2 mb-3">
+                        <div class="p-2 bg-indigo-50 text-indigo-600 rounded-lg text-sm">
+                            <i class="fa-solid fa-gauge-high"></i>
+                        </div>
+                        <h4 class="font-bold text-slate-900 text-sm uppercase tracking-wider">Momento de Compra</h4>
+                    </div>
+                    <div class="mb-3" id="market-status-badge">
+                        <!-- Badge status -->
+                    </div>
+                    <p class="text-xs text-slate-600 leading-relaxed" id="market-status-desc">
+                        Carregando análise...
+                    </p>
+                </div>
+
+                <!-- Attention Points Card -->
+                <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-6">
+                    <div class="flex items-center gap-2 mb-3">
+                        <div class="p-2 bg-amber-50 text-amber-600 rounded-lg text-sm">
+                            <i class="fa-solid fa-triangle-exclamation"></i>
+                        </div>
+                        <h4 class="font-bold text-slate-900 text-sm uppercase tracking-wider">Pontos de Atenção</h4>
+                    </div>
+                    <ul class="space-y-2 text-xs text-slate-600" id="attention-points-list">
+                        <!-- Dynamic list -->
+                    </ul>
+                </div>
+
+                <!-- Final Purchase Recommendation Card -->
+                <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-6">
+                    <div class="flex items-center gap-2 mb-3">
+                        <div class="p-2 bg-emerald-50 text-emerald-600 rounded-lg text-sm">
+                            <i class="fa-solid fa-lightbulb"></i>
+                        </div>
+                        <h4 class="font-bold text-slate-900 text-sm uppercase tracking-wider">Recomendação do Motor</h4>
+                    </div>
+                    <p class="text-xs text-slate-700 leading-relaxed font-medium bg-emerald-50/70 p-3.5 rounded-xl border border-emerald-200" id="purchase-rec-text">
+                        Aguardando busca...
+                    </p>
+                </div>
+            </div>
+
+            <!-- Markdown Report Section (Strictly compliant with projeto.md) -->
+            <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-6">
+                <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 mb-4">
+                    <div>
+                        <h4 class="text-base font-black text-slate-900 flex items-center gap-2">
+                            <i class="fa-brands fa-markdown text-slate-700"></i> Relatório Formatado (projeto.md)
+                        </h4>
+                        <p class="text-xs text-slate-500">Saída padronizada de acordo com os critérios estritos de especificação</p>
+                    </div>
+                    <button id="btn-copy-md" class="bg-slate-900 hover:bg-slate-800 text-amber-400 font-bold text-xs px-4 py-2 rounded-xl transition flex items-center gap-1.5 shadow-sm">
+                        <i class="fa-regular fa-copy"></i>
+                        <span>Copiar Relatório Markdown</span>
+                    </button>
+                </div>
+                <div class="relative">
+                    <pre id="markdown-output" class="bg-slate-900 text-slate-200 text-xs font-mono p-4 rounded-xl overflow-x-auto max-h-80 leading-relaxed"></pre>
+                </div>
+            </div>
+
+        </div>
+
+    </main>
+
+    <!-- Footer -->
+    <footer class="bg-slate-900 text-slate-400 border-t border-slate-800 py-6 mt-12 text-xs">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col md:flex-row items-center justify-between gap-4">
+            <div class="flex items-center gap-2">
+                <i class="fa-solid fa-tags text-amber-400"></i>
+                <span class="text-white font-bold">BuscaRadar Engine</span>
+                <span class="text-slate-500">| Executando diretrizes do projeto.md</span>
+            </div>
+            <div class="text-slate-500 text-center md:text-right">
+                Entity Resolution • Custo Efetivo Total (CET) • Zero Alucinação • Detector Anti-Fraude
+            </div>
+        </div>
+    </footer>
+
+    <!-- Scripts -->
+    <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+</body>
+</html>

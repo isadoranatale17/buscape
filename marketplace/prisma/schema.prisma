@@ -1,0 +1,274 @@
+// PricePulse - Prisma Schema (PostgreSQL 16 + pgvector)
+// Otimizado para leitura pesada, caching, séries temporais e deduplicação semântica
+
+datasource db {
+  provider   = "postgresql"
+  url        = env("DATABASE_URL")
+  extensions = [pgvector(map: "vector")]
+}
+
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["postgresqlExtensions", "fullTextSearchPostgres"]
+}
+
+// -------------------------------------------------------------
+// ENUMS DO DOMÍNIO
+// -------------------------------------------------------------
+
+enum ProductStatus {
+  DRAFT
+  ACTIVE
+  ARCHIVED
+  QUARANTINED
+}
+
+enum IntegrationType {
+  REST_API
+  XML_FEED
+  CSV_FEED
+  HEADLESS_SCRAPER
+  GRAPHQL
+}
+
+enum PriceThermometer {
+  GREAT_TIME_TO_BUY // Abaixo da média de 90 dias
+  FAIR_PRICE        // Na média de 90 dias
+  INFLATED_PRICE    // Falsa promoção ou acima da média
+}
+
+enum AlertType {
+  ABSOLUTE_TARGET_PRICE
+  PERCENTAGE_DROP_10
+  PERCENTAGE_DROP_20
+  ANY_DROP
+}
+
+enum AlertStatus {
+  ACTIVE
+  TRIGGERED
+  MUTED
+  CANCELLED
+}
+
+enum NotificationChannel {
+  EMAIL
+  WHATSAPP
+  BROWSER_PUSH
+}
+
+// -------------------------------------------------------------
+// MODEL: CATEGORIA
+// -------------------------------------------------------------
+
+model Category {
+  id          String   @id @default(uuid()) @db.Uuid
+  name        String   @db.VarChar(120)
+  slug        String   @unique @db.VarChar(140)
+  description String?  @db.Text
+  parentId    String?  @map("parent_id") @db.Uuid
+  level       Int      @default(1) @db.SmallInt
+  iconUrl     String?  @map("icon_url") @db.VarChar(255)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  // Auto-relacionamento de categorias hierárquicas
+  parent   Category?  @relation("CategoryHierarchy", fields: [parentId], references: [id], onDelete: SetNull)
+  children Category[] @relation("CategoryHierarchy")
+
+  // Produtos nesta categoria
+  canonicalProducts CanonicalProduct[]
+
+  @@index([slug], name: "idx_categories_slug")
+  @@index([parentId], name: "idx_categories_parent_id")
+  @@map("categories")
+}
+
+// -------------------------------------------------------------
+// MODEL: CANONICAL PRODUCT (O Produto Pai Unificado)
+// -------------------------------------------------------------
+
+model CanonicalProduct {
+  id               String           @id @default(uuid()) @db.Uuid
+  title            String           @db.VarChar(255)
+  slug             String           @unique @db.VarChar(280)
+  brand            String           @db.VarChar(100)
+  model            String?          @db.VarChar(100)
+  ean              String?          @unique @db.VarChar(14)
+  gtin             String?          @db.VarChar(14)
+  categoryId       String           @map("category_id") @db.Uuid
+  description      String?          @db.Text
+  primaryImageUrl  String           @map("primary_image_url") @db.VarChar(500)
+  galleryImages    String[]         @default([]) @map("gallery_images")
+  
+  // Especificações técnicas normalizadas (ex: voltagem, capacidade, cor, peso)
+  specifications   Json             @default("{}") @db.JsonB
+  
+  // Métricas agregadas de preço (atualizadas via worker/trigger)
+  minCashPrice     Decimal          @default(0.00) @map("min_cash_price") @db.Decimal(12, 2)
+  maxCashPrice     Decimal          @default(0.00) @map("max_cash_price") @db.Decimal(12, 2)
+  avgCashPrice     Decimal          @default(0.00) @map("avg_cash_price") @db.Decimal(12, 2)
+  historicalMin    Decimal          @default(0.00) @map("historical_min") @db.Decimal(12, 2)
+  
+  // Inteligência de precificação e curadoria
+  thermometer      PriceThermometer @default(FAIR_PRICE)
+  reliabilityScore Float            @default(100.0) @map("reliability_score") // 0.0 a 100.0
+  reviewScoreAvg   Float?           @map("review_score_avg") // 0.0 a 5.0
+  totalReviews     Int              @default(0) @map("total_reviews")
+  status           ProductStatus    @default(ACTIVE)
+
+  // Embedding semântico para deduplicação e busca vetorial (1536 dimensões)
+  embedding        Unsupported("vector(1536)")?
+
+  createdAt        DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  // Relações
+  category         Category         @relation(fields: [categoryId], references: [id])
+  offers           Offer[]
+  priceAlerts      PriceAlert[]
+
+  @@index([slug], name: "idx_canonical_products_slug")
+  @@index([brand], name: "idx_canonical_products_brand")
+  @@index([ean], name: "idx_canonical_products_ean")
+  @@index([categoryId, status, minCashPrice], name: "idx_canonical_products_listing")
+  @@map("canonical_products")
+}
+
+// -------------------------------------------------------------
+// MODEL: MERCHANT (Lojista Parceiro)
+// -------------------------------------------------------------
+
+model Merchant {
+  id                  String          @id @default(uuid()) @db.Uuid
+  name                String          @db.VarChar(150)
+  slug                String          @unique @db.VarChar(160)
+  domain              String          @unique @db.VarChar(200)
+  logoUrl             String          @map("logo_url") @db.VarChar(500)
+  cnpj                String?         @unique @db.VarChar(18)
+  reputationScore     Float           @default(4.5) @map("reputation_score") // 0.0 a 5.0
+  avgDeliveryTimeDays Int             @default(3) @map("avg_delivery_time_days") @db.SmallInt
+  integrationType     IntegrationType @default(XML_FEED) @map("integration_type")
+  affiliateProgram    String?         @map("affiliate_program") @db.VarChar(100) // ex: Awin, Rakuten, Lomadee
+  isOfficialStore     Boolean         @default(false) @map("is_official_store")
+  isActive            Boolean         @default(true) @map("is_active")
+  createdAt           DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  // Relações
+  offers              Offer[]
+
+  @@index([slug], name: "idx_merchants_slug")
+  @@index([isActive, reputationScore], name: "idx_merchants_active_reputation")
+  @@map("merchants")
+}
+
+// -------------------------------------------------------------
+// MODEL: OFFER (Oferta de um Lojista para um Produto Canônico)
+// -------------------------------------------------------------
+
+model Offer {
+  id                   String           @id @default(uuid()) @db.Uuid
+  canonicalProductId   String           @map("canonical_product_id") @db.Uuid
+  merchantId           String           @map("merchant_id") @db.Uuid
+  skuMerchant          String           @map("sku_merchant") @db.VarChar(150)
+  rawTitle             String           @map("raw_title") @db.VarChar(350)
+  
+  // Condições de Pagamento
+  cashPrice            Decimal          @map("cash_price") @db.Decimal(12, 2)
+  installmentPrice     Decimal          @map("installment_price") @db.Decimal(12, 2)
+  installmentsCount    Int              @default(1) @map("installments_count") @db.SmallInt
+  installmentValue     Decimal          @map("installment_value") @db.Decimal(12, 2)
+  
+  // Custo Efetivo e Benefícios
+  shippingBaseEstimate Decimal          @default(0.00) @map("shipping_base_estimate") @db.Decimal(12, 2)
+  isFreeShipping       Boolean          @default(false) @map("is_free_shipping")
+  cashbackPercent      Float            @default(0.0) @map("cashback_percent")
+  couponCode           String?          @map("coupon_code") @db.VarChar(50)
+  couponDiscountValue  Decimal          @default(0.00) @map("coupon_discount_value") @db.Decimal(12, 2)
+  
+  // Links e Disponibilidade
+  affiliateUrl         String           @map("affiliate_url") @db.Text
+  directProductUrl     String           @map("direct_product_url") @db.Text
+  inStock              Boolean          @default(true) @map("in_stock")
+  stockQuantity        Int?             @map("stock_quantity")
+  condition            String           @default("NEW") @db.VarChar(20) // NEW, REFURBISHED, USED
+  
+  // Quarentena Anti-Fraude e Anomalias
+  isQuarantined        Boolean          @default(false) @map("is_quarantined")
+  quarantineReason     String?          @map("quarantine_reason") @db.VarChar(255)
+  
+  lastCheckedAt        DateTime         @default(now()) @map("last_checked_at") @db.Timestamptz(6)
+  createdAt            DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  // Relações
+  canonicalProduct     CanonicalProduct @relation(fields: [canonicalProductId], references: [id], onDelete: Cascade)
+  merchant             Merchant         @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+
+  // Unicidade de oferta por lojista e SKU
+  @@unique([merchantId, skuMerchant], name: "uq_merchant_sku")
+  
+  // Índices para a Buy Box e ordenação ultra-rápida do PDP
+  @@index([canonicalProductId, inStock, isQuarantined, cashPrice], name: "idx_offers_pdp_ranking")
+  @@index([lastCheckedAt], name: "idx_offers_last_checked")
+  @@map("offers")
+}
+
+// -------------------------------------------------------------
+// MODEL: PRICE HISTORY (Série Temporal Particionada)
+// Nota: Em PostgreSQL, o particionamento RANGE é aplicado via SQL DDL
+// -------------------------------------------------------------
+
+model PriceHistory {
+  id                 BigInt   @id @default(autoincrement())
+  canonicalProductId String   @map("canonical_product_id") @db.Uuid
+  offerId            String?  @map("offer_id") @db.Uuid
+  merchantId         String?  @map("merchant_id") @db.Uuid
+  cashPrice          Decimal  @map("cash_price") @db.Decimal(12, 2)
+  installmentPrice   Decimal? @map("installment_price") @db.Decimal(12, 2)
+  trueCostMin        Decimal  @map("true_cost_min") @db.Decimal(12, 2)
+  recordedAt         DateTime @default(now()) @map("recorded_at") @db.Timestamptz(6)
+
+  @@index([canonicalProductId, recordedAt(sort: Desc)], name: "idx_price_history_product_time")
+  @@index([offerId, recordedAt(sort: Desc)], name: "idx_price_history_offer_time")
+  @@map("price_histories")
+}
+
+// -------------------------------------------------------------
+// MODEL: USER & PRICE ALERT
+// -------------------------------------------------------------
+
+model User {
+  id           String       @id @default(uuid()) @db.Uuid
+  email        String       @unique @db.VarChar(255)
+  name         String?      @db.VarChar(150)
+  phone        String?      @db.VarChar(30)
+  defaultCep   String?      @map("default_cep") @db.VarChar(9)
+  createdAt    DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  priceAlerts  PriceAlert[]
+
+  @@map("users")
+}
+
+model PriceAlert {
+  id                 String              @id @default(uuid()) @db.Uuid
+  userId             String              @map("user_id") @db.Uuid
+  canonicalProductId String              @map("canonical_product_id") @db.Uuid
+  targetPrice        Decimal             @map("target_price") @db.Decimal(12, 2)
+  alertType          AlertType           @default(ABSOLUTE_TARGET_PRICE) @map("alert_type")
+  status             AlertStatus         @default(ACTIVE)
+  notifyVia          NotificationChannel @default(EMAIL) @map("notify_via")
+  triggeredAt        DateTime?           @map("triggered_at") @db.Timestamptz(6)
+  createdAt          DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user               User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  canonicalProduct   CanonicalProduct    @relation(fields: [canonicalProductId], references: [id], onDelete: Cascade)
+
+  @@index([canonicalProductId, status, targetPrice], name: "idx_alerts_matching")
+  @@index([userId, status], name: "idx_alerts_user_status")
+  @@map("price_alerts")
+}

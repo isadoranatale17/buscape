@@ -1,0 +1,46 @@
+/* Custom styles for BuscaRadar Comparison Engine */
+
+/* Smooth scroll & modern fonts */
+html {
+    scroll-behavior: smooth;
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, 'Open Sans', 'Helvetica Neue', sans-serif;
+}
+
+/* Animations */
+@keyframes pulseSubtle {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.92; transform: scale(1.01); }
+}
+
+.anomaly-alert-badge {
+    animation: pulseSubtle 2.5s infinite;
+}
+
+/* Custom Scrollbar for chips and code */
+.scrollbar-none::-webkit-scrollbar {
+    display: none;
+}
+.scrollbar-none {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+}
+
+pre::-webkit-scrollbar {
+    height: 8px;
+    width: 8px;
+}
+pre::-webkit-scrollbar-track {
+    background: #0f172a;
+}
+pre::-webkit-scrollbar-thumb {
+    background: #334155;
+    border-radius: 4px;
+}
+pre::-webkit-scrollbar-thumb:hover {
+    background: #475569;
+}
+
+/* Highlight badge for verified best offer */
+.badge-best-offer {
+    box-shadow: 0 0 15px rgba(245, 158, 11, 0.25);
+}
